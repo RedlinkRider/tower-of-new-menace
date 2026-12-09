@@ -24,3 +24,29 @@ This catalog summarizes component concepts. Rust component types and their API d
 - **Data:** A finite, nonnegative speed in world units per second.
 - **Writers:** Entity setup and gameplay effects that change movement speed.
 - **Readers:** The movement system.
+
+## `Inventory`
+
+- **Purpose:** Marks an entity that can own inventory slots.
+- **Data:** None; the number of inventory slots is represented by separate slot entities.
+- **Writers:** Entity setup adds the component; inventory operations create and remove owned slots.
+- **Readers:** Inventory operations select slots owned by this entity.
+- **Invariant:** An inventory may own any number of slots.
+
+## `Slot`
+
+- **Purpose:** Represents one place that can hold an item.
+- **Data:** Owner entity, slot kind, and optional item entity.
+- **Writers:** Slot creation and item transfer systems.
+- **Readers:** Inventory, hand, and equipment systems.
+- **Invariant:** An occupied slot refers to an entity with `Carryable`.
+
+Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory and hand slots; other kinds can be added as needed.
+
+## `Carryable`
+
+- **Purpose:** Marks an item that can be picked up and stored in a slot.
+- **Data:** None.
+- **Writers:** Entity setup or gameplay effects that change whether the item can be carried.
+- **Readers:** Pickup and item-transfer systems.
+- **Invariant:** Only entities with this component may occupy a slot.

@@ -5,6 +5,34 @@ use shipyard::{EntityId, World};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayerControlled;
 
+/// Marks an entity that can own any number of inventory slots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Inventory;
+
+/// Identifies the purpose of a slot entity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SlotKind {
+    /// A slot belonging to an inventory.
+    Inventory,
+    /// A slot used to hold an item in a hand.
+    Hand,
+}
+
+/// Stores the owner, purpose, and optional item for one slot entity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Slot {
+    /// Entity that owns this slot.
+    pub owner: EntityId,
+    /// How this slot is used.
+    pub kind: SlotKind,
+    /// Item currently occupying the slot, if any.
+    pub item: Option<EntityId>,
+}
+
+/// Marks an entity whose item can be picked up and stored in a slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Carryable;
+
 /// Stores a continuous position in 2D world coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Position2D(pub Vec2);
