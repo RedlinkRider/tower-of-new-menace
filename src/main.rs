@@ -8,6 +8,8 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{Window, WindowAttributes, WindowId};
 
+pub mod simulation;
+
 #[derive(Default)]
 struct Game {
     window: Option<Arc<Window>>,
