@@ -6,16 +6,17 @@ edition = "2024"
 [dependencies]
 glam = "0.34.3"
 image = "0.25.10"
+pollster = "0.4.0"
 ron = "0.12.3"
 serde = "1.0.230"
 shipyard = "0.11.5"
 wgpu = "31.0.1"
 winit = "0.30.13"
 
-[package.lints.rust]
+[lints.rust]
 unsafe_code = "forbid"
 
-[package.lints.clippy]
+[lints.clippy]
 cognitive_complexity = "deny"
 too_many_arguments = "deny"
 wildcard_imports = "deny"
