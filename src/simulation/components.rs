@@ -15,6 +15,18 @@ pub struct Inventory;
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EquipmentSlots;
 
+/// Marks an entity that supports lock and unlock operations.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lockable;
+
+/// Marks an entity that is currently locked.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Locked;
+
+/// Keeps a slot accessible while its owner is locked.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct AvailableWhileLocked;
+
 /// Identifies the purpose of a slot entity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlotKind {
@@ -120,6 +132,67 @@ impl SlotExpansion {
     }
 }
 
+/// Reports why a lock or unlock operation could not be completed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LockError {
+    /// A required Shipyard storage is currently borrowed.
+    StorageBorrowConflict,
+    /// The entity does not have `Lockable`.
+    NotLockable,
+    /// The entity is already locked.
+    AlreadyLocked,
+    /// The entity is not locked.
+    NotLocked,
+}
+
+/// Locks an entity with `Lockable`.
+pub fn lock_object(world: &mut World, entity: EntityId) -> Result<(), LockError> {
+    let (lockable, locked) = world
+        .borrow::<(Option<View<Lockable>>, Option<View<Locked>>)>()
+        .map_err(|_| LockError::StorageBorrowConflict)?;
+    if lockable
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .is_none()
+    {
+        return Err(LockError::NotLockable);
+    }
+    if locked
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .is_some()
+    {
+        return Err(LockError::AlreadyLocked);
+    }
+    drop((lockable, locked));
+    world.add_component(entity, Locked);
+    Ok(())
+}
+
+/// Unlocks a locked entity with `Lockable`.
+pub fn unlock_object(world: &mut World, entity: EntityId) -> Result<(), LockError> {
+    let (lockable, locked) = world
+        .borrow::<(Option<View<Lockable>>, Option<View<Locked>>)>()
+        .map_err(|_| LockError::StorageBorrowConflict)?;
+    if lockable
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .is_none()
+    {
+        return Err(LockError::NotLockable);
+    }
+    if locked
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .is_none()
+    {
+        return Err(LockError::NotLocked);
+    }
+    drop((lockable, locked));
+    world.delete_component::<(Locked,)>(entity);
+    Ok(())
+}
+
 /// Reports why a slot operation could not be completed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlotError {
@@ -145,6 +218,8 @@ pub enum SlotError {
     SlotEmpty,
     /// The slot is bolted and its contents cannot be removed.
     SlotBolted,
+    /// The slot owner is locked and this slot is not available while locked.
+    OwnerLocked,
 }
 
 /// Creates a slot entity owned by an entity with the matching capability.
@@ -224,7 +299,7 @@ pub fn put_item_in_slot(
         provider_hand_slots,
         has_provider_hand_slots,
     ) = {
-        let (entities, slots, carryable, wearable, expansions, hands) = world
+        let (entities, slots, carryable, wearable, expansions, hands, locked, available) = world
             .borrow::<(
                 EntitiesView,
                 Option<ViewMut<Slot>>,
@@ -232,6 +307,8 @@ pub fn put_item_in_slot(
                 Option<View<Wearable>>,
                 Option<View<SlotExpansion>>,
                 Option<View<HandSlots>>,
+                Option<View<Locked>>,
+                Option<View<AvailableWhileLocked>>,
             )>()
             .map_err(|_| SlotError::StorageBorrowConflict)?;
         let Some(slots) = slots else {
@@ -246,14 +323,32 @@ pub fn put_item_in_slot(
             return Err(SlotError::ItemNotCarryable);
         }
 
-        let (kind, owner, occupied) = {
+        let (kind, owner, granted_by, occupied) = {
             let slot = (&slots)
                 .get(slot_entity)
                 .map_err(|_| SlotError::SlotNotFound)?;
-            (slot.kind, slot.owner, slot.item.is_some())
+            (slot.kind, slot.owner, slot.granted_by, slot.item.is_some())
         };
         if !entities.is_alive(owner) {
             return Err(SlotError::SlotExpansionStateInvalid);
+        }
+        let owner_locked = locked
+            .as_ref()
+            .and_then(|view| view.get(owner).ok())
+            .is_some();
+        let provider_locked = granted_by.is_some_and(|provider| {
+            locked
+                .as_ref()
+                .and_then(|view| view.get(provider).ok())
+                .is_some()
+        });
+        if (owner_locked || provider_locked)
+            && available
+                .as_ref()
+                .and_then(|view| view.get(slot_entity).ok())
+                .is_none()
+        {
+            return Err(SlotError::OwnerLocked);
         }
         if occupied {
             return Err(SlotError::SlotOccupied);
@@ -446,26 +541,46 @@ pub fn take_item_from_slot(
     world: &mut World,
     slot_entity: EntityId,
 ) -> Result<EntityId, SlotError> {
-    let (entities, slots, bolted_slots, hands) = world
+    let (entities, slots, bolted_slots, hands, locked, available) = world
         .borrow::<(
             EntitiesView,
             Option<ViewMut<Slot>>,
             Option<View<BoltedSlot>>,
             Option<ViewMut<HandSlots>>,
+            Option<View<Locked>>,
+            Option<View<AvailableWhileLocked>>,
         )>()
         .map_err(|_| SlotError::StorageBorrowConflict)?;
     let Some(mut slots) = slots else {
         return Err(SlotError::SlotNotFound);
     };
-    let (kind, owner, item) = {
+    let (kind, owner, granted_by, item) = {
         let slot = (&slots)
             .get(slot_entity)
             .map_err(|_| SlotError::SlotNotFound)?;
-        (slot.kind, slot.owner, slot.item)
+        (slot.kind, slot.owner, slot.granted_by, slot.item)
     };
     let item = item.ok_or(SlotError::SlotEmpty)?;
     if !entities.is_alive(owner) || !entities.is_alive(item) {
         return Err(SlotError::SlotExpansionStateInvalid);
+    }
+    let owner_locked = locked
+        .as_ref()
+        .and_then(|view| view.get(owner).ok())
+        .is_some();
+    let provider_locked = granted_by.is_some_and(|provider| {
+        locked
+            .as_ref()
+            .and_then(|view| view.get(provider).ok())
+            .is_some()
+    });
+    if (owner_locked || provider_locked)
+        && available
+            .as_ref()
+            .and_then(|view| view.get(slot_entity).ok())
+            .is_none()
+    {
+        return Err(SlotError::OwnerLocked);
     }
     if bolted_slots
         .as_ref()
@@ -529,7 +644,7 @@ pub fn take_item_from_slot(
         .get(slot_entity)
         .map_err(|_| SlotError::SlotNotFound)?;
     slot.item = None;
-    drop((entities, slots, bolted_slots, hands));
+    drop((entities, slots, bolted_slots, hands, locked, available));
 
     if let (Some(owner_hand_slots), Some(provider_hand_slots)) =
         (owner_hand_slots, provider_hand_slots)

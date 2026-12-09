@@ -39,9 +39,35 @@ This catalog summarizes component concepts. Rust component types and their API d
 - **Data:** Current owner entity, slot kind, optional item entity, and optional slot-providing item.
 - **Writers:** Slot creation and item transfer systems.
 - **Readers:** Inventory, hand, and equipment systems.
-- **Invariant:** An occupied slot refers to a `Carryable` entity, and an item can occupy at most one slot. Equipment slots additionally require `Wearable`; contents of bolted slots cannot be removed. Provided slots and their contents move inside their provider when it is unequipped.
+- **Invariant:** An occupied slot refers to a `Carryable` entity, and an item can occupy at most one slot. Equipment slots additionally require `Wearable`; contents of bolted slots cannot be removed. Slots owned by a locked entity or provided by a locked item are inaccessible unless they have `AvailableWhileLocked`. Provided slots and their contents move inside their provider when it is unequipped.
 
 Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory, hand, and equipment slots. `create_slot` checks the owner's capability and enforces the `HandSlots` count. Slots provided by equipped items change owner to the wearer while equipped and return to the item when it is unequipped, carrying their contents with them.
+
+## `Lockable`
+
+- **Purpose:** Marks an entity that supports explicit lock and unlock operations.
+- **Data:** None; the current state is represented by `Locked`.
+- **Writers:** `lock_object` and `unlock_object` add or remove `Locked`.
+- **Readers:** Slot access checks and future open/close operations.
+- **Invariant:** Only entities with this component may be changed by the lock and unlock operations.
+
+## `Locked`
+
+- **Purpose:** Marks an entity that is currently locked.
+- **Data:** None.
+- **Writers:** `lock_object` adds it; `unlock_object` removes it.
+- **Readers:** Slot access checks and future open/close operations.
+- **Invariant:** Slots owned by this entity or provided by this entity are inaccessible unless marked `AvailableWhileLocked`.
+
+The lock operations currently model lock state and inventory access. When open/close components are added, locking an open object and opening a locked object must be rejected.
+
+## `AvailableWhileLocked`
+
+- **Purpose:** Keeps a slot accessible while its owner is locked.
+- **Data:** None; attach it to the entity that has `Slot`.
+- **Writers:** Entity setup or gameplay effects that configure access.
+- **Readers:** `put_item_in_slot` and `take_item_from_slot`.
+- **Invariant:** This marker exempts only that slot from its owner's or provider's locked state; bolting still prevents removal.
 
 ## `BoltedSlot`
 
