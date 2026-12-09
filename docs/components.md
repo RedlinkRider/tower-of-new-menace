@@ -35,13 +35,13 @@ This catalog summarizes component concepts. Rust component types and their API d
 
 ## `Slot`
 
-- **Purpose:** Represents one place that can hold an item.
+- **Purpose:** Represents one place that can hold an item. Create it with `create_slot`; transfer contents with `put_item_in_slot` and `take_item_from_slot`.
 - **Data:** Owner entity, slot kind, and optional item entity.
 - **Writers:** Slot creation and item transfer systems.
 - **Readers:** Inventory, hand, and equipment systems.
-- **Invariant:** An occupied slot refers to an entity with `Carryable`.
+- **Invariant:** An occupied slot refers to a `Carryable` entity, and an item can occupy at most one slot. Equipment slots additionally require `Wearable`.
 
-Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory, hand, and equipment slots.
+Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory, hand, and equipment slots. `create_slot` checks the owner's capability and enforces the `HandSlots` count.
 
 ## `Carryable`
 
