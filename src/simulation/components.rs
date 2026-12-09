@@ -1,5 +1,5 @@
 use glam::Vec2;
-use shipyard::{EntityId, Get, View, ViewMut, World};
+use shipyard::{EntityId, Get, IntoIter, View, ViewMut, World};
 
 /// Marks the entity that receives the user's control input.
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,10 +194,7 @@ pub fn put_item_in_slot(
 }
 
 /// Removes and returns the item in a slot.
-pub fn take_item_from_slot(
-    world: &World,
-    slot_entity: EntityId,
-) -> Result<EntityId, SlotError> {
+pub fn take_item_from_slot(world: &World, slot_entity: EntityId) -> Result<EntityId, SlotError> {
     let Some(mut slots) = world
         .borrow::<Option<ViewMut<Slot>>>()
         .map_err(|_| SlotError::StorageBorrowConflict)?

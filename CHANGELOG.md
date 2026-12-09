@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixed bugs
+
+- Import Shipyard's iteration trait so slot operations compile.
+
 ### Features
 
 - Open and render an empty game window when the project runs.
