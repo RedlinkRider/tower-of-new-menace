@@ -17,3 +17,4 @@
 - Bound hand-slot capacity with a `u8`-backed `HandSlots` component.
 - Add equipment slots for wear-capable entities and a `Wearable` item marker.
 - Enforce slot ownership, hand capacity, carryability, and wearable eligibility in slot operations.
+- Prevent removal of contents from bolted slots, including equipment slots.

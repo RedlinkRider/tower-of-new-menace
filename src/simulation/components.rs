@@ -35,6 +35,10 @@ pub struct Slot {
     item: Option<EntityId>,
 }
 
+/// Marks a slot whose contents cannot be removed.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BoltedSlot;
+
 impl Slot {
     /// Returns the entity that owns this slot.
     pub const fn owner(&self) -> EntityId {
@@ -81,6 +85,8 @@ pub enum SlotError {
     ItemAlreadySlotted,
     /// The slot is empty.
     SlotEmpty,
+    /// The slot is bolted and its contents cannot be removed.
+    SlotBolted,
 }
 
 /// Creates a slot entity owned by an entity with the matching capability.
@@ -195,12 +201,22 @@ pub fn put_item_in_slot(
 
 /// Removes and returns the item in a slot.
 pub fn take_item_from_slot(world: &World, slot_entity: EntityId) -> Result<EntityId, SlotError> {
-    let Some(mut slots) = world
-        .borrow::<Option<ViewMut<Slot>>>()
-        .map_err(|_| SlotError::StorageBorrowConflict)?
-    else {
+    let (slots, bolted_slots) = world
+        .borrow::<(Option<ViewMut<Slot>>, Option<View<BoltedSlot>>)>()
+        .map_err(|_| SlotError::StorageBorrowConflict)?;
+    let Some(mut slots) = slots else {
         return Err(SlotError::SlotNotFound);
     };
+    if (&slots).get(slot_entity).is_err() {
+        return Err(SlotError::SlotNotFound);
+    }
+    if bolted_slots
+        .as_ref()
+        .and_then(|view| view.get(slot_entity).ok())
+        .is_some()
+    {
+        return Err(SlotError::SlotBolted);
+    }
     let mut slot = (&mut slots)
         .get(slot_entity)
         .map_err(|_| SlotError::SlotNotFound)?;
