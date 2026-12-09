@@ -33,6 +33,13 @@ pub struct Slot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Carryable;
 
+/// Stores the number of hand slots available to an entity, from 0 to 255.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Hand {
+    /// Number of hand slots owned by this entity.
+    pub slot_count: u8,
+}
+
 /// Stores a continuous position in 2D world coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Position2D(pub Vec2);

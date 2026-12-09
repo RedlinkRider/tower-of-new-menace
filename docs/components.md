@@ -50,3 +50,11 @@ Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` di
 - **Writers:** Entity setup or gameplay effects that change whether the item can be carried.
 - **Readers:** Pickup and item-transfer systems.
 - **Invariant:** Only entities with this component may occupy a slot.
+
+## `Hand`
+
+- **Purpose:** Declares how many hand slots an entity owns.
+- **Data:** A `u8` slot count, allowing 0 through 255 hand slots.
+- **Writers:** Entity setup and gameplay effects that change hand capacity.
+- **Readers:** Hand-slot setup and item-transfer systems.
+- **Invariant:** The owner has exactly `slot_count` `SlotKind::Hand` slot entities.
