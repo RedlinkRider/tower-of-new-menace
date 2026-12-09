@@ -3,19 +3,15 @@
 ## component ideas
 
 Player
-* Control
 * Camera
 * Health
-* Inventory
 * Interact
-* Equip
 
 Gun
 * Shoots Projectile
 
 Door
 * Openable
-* Lockable
 
 General Entity
 * Faction
@@ -34,6 +30,18 @@ General Object
 * Edible
 * Sharp
 * Container
+* Fireable
+* Throwable
+* Explosive
+
+Abstract
+
+## item ideas
+
+An extra mechanical arm attachable to body.
+* Maybe limbs as components altogether?
+
+
 
 
 ## tidbits
@@ -52,7 +60,3 @@ assets/	Graphics, sounds, fonts
 ---
 
 Lore: New Menace is a colonized planet, Weird West esque location
-
----
-
-Let's have the usual abstracto
