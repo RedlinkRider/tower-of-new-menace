@@ -23,6 +23,14 @@ pub struct Lockable;
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Locked;
 
+/// Marks an entity that supports open and close operations.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Openable;
+
+/// Marks an entity that is currently open.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Open;
+
 /// Identifies a key type shared by compatible keys and locks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeyId(pub u64);

@@ -78,7 +78,29 @@ Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` di
 - **Readers:** Slot access checks and future open/close operations.
 - **Invariant:** Slots owned by this entity or provided by this entity are inaccessible unless marked `AvailableWhileLocked`.
 
-The lock operations currently model lock state and inventory access. When open/close components are added, locking an open object and opening a locked object must be rejected.
+## `Openable`
+
+- **Purpose:** Marks an entity that can have open and closed states.
+- **Data:** None; the current state is represented by `Open` being present or absent.
+- **Writers:** Entity setup and future open/close behavior.
+- **Readers:** Future interaction and presentation systems.
+- **Invariant:** This marker describes a capability; it does not currently enforce state transitions.
+
+## `Open`
+
+- **Purpose:** Marks an `Openable` entity that is currently open.
+- **Data:** None.
+- **Writers:** Entity setup and future open/close behavior.
+- **Readers:** Future interaction and presentation systems.
+- **Invariant:** This marker records state only; it does not currently prevent adding `Locked`.
+
+## Planned composition constraints
+
+This planned interaction constraint is documented for reference and is not currently enforced by component operations:
+
+- `Locked` and `Open` should not coexist. Locking an open entity and opening a locked entity should be rejected.
+
+Locked inventory access is already handled by slot access checks; `AvailableWhileLocked` exempts selected slots.
 
 ## `AvailableWhileLocked`
 

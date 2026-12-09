@@ -21,3 +21,4 @@
 - Let equipped items grant typed slots to their wearer and retain their contents when unequipped.
 - Add lockable object state and per-slot access while locked.
 - Add reusable matching keys and keyed locks.
+- Add documented open-state components and record the planned lock/open incompatibility without enforcing it.
