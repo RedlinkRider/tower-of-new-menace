@@ -10,6 +10,14 @@ This catalog summarizes component concepts. Rust component types and their API d
 - **Readers:** Input translation selects the marked entity and produces its movement intent.
 - **Invariant:** The intended single-player setup has one marked entity at a time.
 
+## `Interactable`
+
+- **Purpose:** Marks an entity that can be targeted by interaction actions.
+- **Data:** None; action-specific behavior and requirements belong to interaction systems.
+- **Writers:** Entity setup or gameplay effects that enable or disable interaction.
+- **Readers:** Future interaction systems that select eligible targets.
+- **Invariant:** This marker alone does not define interaction range, available actions, or whether an action succeeds.
+
 ## `Position2D`
 
 - **Purpose:** Stores an entity's location in the 2D game world.

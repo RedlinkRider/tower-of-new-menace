@@ -7,6 +7,10 @@ use shipyard::{EntitiesView, EntityId, Get, IntoIter, View, ViewMut, World};
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayerControlled;
 
+/// Marks an entity as a target for interactions.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Interactable;
+
 /// Marks an entity that can own any number of inventory slots.
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inventory;

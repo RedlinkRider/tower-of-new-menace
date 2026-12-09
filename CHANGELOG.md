@@ -22,3 +22,5 @@
 - Add lockable object state and per-slot access while locked.
 - Add reusable matching keys and keyed locks.
 - Add documented open-state components and record the planned lock/open incompatibility without enforcing it.
+- Add an `Interactable` marker for entities that can be targeted by interaction actions.
+- Record future component concepts implied by slot access, interactions, movement, and key availability.
