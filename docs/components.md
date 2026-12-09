@@ -47,9 +47,28 @@ Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` di
 
 - **Purpose:** Marks an entity that supports explicit lock and unlock operations.
 - **Data:** None; the current state is represented by `Locked`.
-- **Writers:** `lock_object` and `unlock_object` add or remove `Locked`.
+- **Writers:** `lock_object`, `unlock_object`, and `unlock_with_key` add or remove `Locked`.
 - **Readers:** Slot access checks and future open/close operations.
 - **Invariant:** Only entities with this component may be changed by the lock and unlock operations.
+
+## `Key`
+
+- **Purpose:** Gives an item an identity that keyed locks can accept.
+- **Composition:** Attach this capability to a normal world entity alongside other components such as `Carryable`.
+- **Data:** A `KeyId` shared with compatible locks.
+- **Writers:** Authored item setup defines the identity.
+- **Readers:** `unlock_with_key` compares the supplied key with the lock.
+- **Invariant:** Keys are reusable; unlocking does not consume them. Add `Carryable` separately if the key should fit into slots.
+
+## `KeyedLock`
+
+- **Purpose:** Requires a matching key to unlock a `Lockable` entity.
+- **Data:** Required `KeyId`.
+- **Writers:** Authored object setup defines the identity.
+- **Readers:** `unlock_object` refuses the lock; `unlock_with_key` checks the supplied key.
+- **Invariant:** Only a `Key` with the same `KeyId` can unlock it.
+
+`KeyId` is a small shared identity value, not a component. Reusing an ID makes one key fit multiple locks.
 
 ## `Locked`
 

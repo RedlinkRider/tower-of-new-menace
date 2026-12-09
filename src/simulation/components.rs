@@ -23,6 +23,26 @@ pub struct Lockable;
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Locked;
 
+/// Identifies a key type shared by compatible keys and locks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct KeyId(pub u64);
+
+/// Marks an item that can unlock a matching keyed object.
+///
+/// Add `Carryable` separately when the key should fit into slots.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Key {
+    /// Identity checked by the lock.
+    pub id: KeyId,
+}
+
+/// Requires a matching key identity to unlock a `Lockable` entity.
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyedLock {
+    /// Identity required by this lock.
+    pub key_id: KeyId,
+}
+
 /// Keeps a slot accessible while its owner is locked.
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AvailableWhileLocked;
@@ -143,6 +163,14 @@ pub enum LockError {
     AlreadyLocked,
     /// The entity is not locked.
     NotLocked,
+    /// The entity requires a key.
+    KeyRequired,
+    /// The entity does not have a keyed lock.
+    NotKeyed,
+    /// The supplied entity does not have `Key`.
+    NotAKey,
+    /// The key does not match the lock.
+    WrongKey,
 }
 
 /// Locks an entity with `Lockable`.
@@ -171,8 +199,12 @@ pub fn lock_object(world: &mut World, entity: EntityId) -> Result<(), LockError>
 
 /// Unlocks a locked entity with `Lockable`.
 pub fn unlock_object(world: &mut World, entity: EntityId) -> Result<(), LockError> {
-    let (lockable, locked) = world
-        .borrow::<(Option<View<Lockable>>, Option<View<Locked>>)>()
+    let (lockable, locked, keyed) = world
+        .borrow::<(
+            Option<View<Lockable>>,
+            Option<View<Locked>>,
+            Option<View<KeyedLock>>,
+        )>()
         .map_err(|_| LockError::StorageBorrowConflict)?;
     if lockable
         .as_ref()
@@ -188,7 +220,61 @@ pub fn unlock_object(world: &mut World, entity: EntityId) -> Result<(), LockErro
     {
         return Err(LockError::NotLocked);
     }
-    drop((lockable, locked));
+    if keyed
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .is_some()
+    {
+        return Err(LockError::KeyRequired);
+    }
+    drop((lockable, locked, keyed));
+    world.delete_component::<(Locked,)>(entity);
+    Ok(())
+}
+
+/// Unlocks a keyed entity when the supplied key has the required identity.
+pub fn unlock_with_key(
+    world: &mut World,
+    entity: EntityId,
+    key_entity: EntityId,
+) -> Result<(), LockError> {
+    let (lockable, locked, keyed, keys) = world
+        .borrow::<(
+            Option<View<Lockable>>,
+            Option<View<Locked>>,
+            Option<View<KeyedLock>>,
+            Option<View<Key>>,
+        )>()
+        .map_err(|_| LockError::StorageBorrowConflict)?;
+    if lockable
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .is_none()
+    {
+        return Err(LockError::NotLockable);
+    }
+    if locked
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .is_none()
+    {
+        return Err(LockError::NotLocked);
+    }
+    let Some(key_id) = keyed
+        .as_ref()
+        .and_then(|view| view.get(entity).ok())
+        .map(|lock| lock.key_id)
+    else {
+        return Err(LockError::NotKeyed);
+    };
+    let Some(key) = keys.as_ref().and_then(|view| view.get(key_entity).ok()) else {
+        return Err(LockError::NotAKey);
+    };
+    if key.id != key_id {
+        return Err(LockError::WrongKey);
+    }
+
+    drop((lockable, locked, keyed, keys));
     world.delete_component::<(Locked,)>(entity);
     Ok(())
 }

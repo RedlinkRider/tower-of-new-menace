@@ -20,3 +20,4 @@
 - Prevent removal of contents from bolted slots, including equipment slots.
 - Let equipped items grant typed slots to their wearer and retain their contents when unequipped.
 - Add lockable object state and per-slot access while locked.
+- Add reusable matching keys and keyed locks.
