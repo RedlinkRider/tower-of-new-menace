@@ -2,15 +2,15 @@ use glam::Vec2;
 use shipyard::{EntityId, Get, View, ViewMut, World};
 
 /// Marks the entity that receives the user's control input.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlayerControlled;
 
 /// Marks an entity that can own any number of inventory slots.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inventory;
 
 /// Marks an entity that can own equipment slots for worn items.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct EquipmentSlots;
 
 /// Identifies the purpose of a slot entity.
@@ -28,7 +28,7 @@ pub enum SlotKind {
 ///
 /// Create slots with [`create_slot`] and change their contents with
 /// [`put_item_in_slot`] or [`take_item_from_slot`].
-#[derive(Debug, PartialEq, Eq)]
+#[derive(shipyard::Component, Debug, PartialEq, Eq)]
 pub struct Slot {
     owner: EntityId,
     kind: SlotKind,
@@ -53,11 +53,11 @@ impl Slot {
 }
 
 /// Marks an entity whose item can be picked up and stored in a slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Carryable;
 
 /// Marks a carryable item that can be placed in an equipment slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wearable;
 
 /// Reports why a slot operation could not be completed.
@@ -211,18 +211,18 @@ pub fn take_item_from_slot(
 }
 
 /// Stores the number of hand slots available to an entity, from 0 to 255.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandSlots {
     /// Number of hand slots owned by this entity.
     pub slot_count: u8,
 }
 
 /// Stores a continuous position in 2D world coordinates.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq)]
 pub struct Position2D(pub Vec2);
 
 /// Stores movement speed in world units per second.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(shipyard::Component, Debug, Clone, Copy, PartialEq)]
 pub struct MovementSpeed(f32);
 
 impl MovementSpeed {
