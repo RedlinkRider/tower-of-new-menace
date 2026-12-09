@@ -5,6 +5,7 @@
 ### Fixed bugs
 
 - Import Shipyard's iteration trait so slot operations compile.
+- Release slot views before adding a missing hand-slot component when removing equipment.
 
 ### Features
 
