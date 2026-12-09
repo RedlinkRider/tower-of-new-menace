@@ -36,12 +36,12 @@ This catalog summarizes component concepts. Rust component types and their API d
 ## `Slot`
 
 - **Purpose:** Represents one place that can hold an item. Create it with `create_slot`; transfer contents with `put_item_in_slot` and `take_item_from_slot`.
-- **Data:** Owner entity, slot kind, and optional item entity.
+- **Data:** Current owner entity, slot kind, optional item entity, and optional slot-providing item.
 - **Writers:** Slot creation and item transfer systems.
 - **Readers:** Inventory, hand, and equipment systems.
-- **Invariant:** An occupied slot refers to a `Carryable` entity, and an item can occupy at most one slot. Equipment slots additionally require `Wearable`; contents of bolted slots cannot be removed.
+- **Invariant:** An occupied slot refers to a `Carryable` entity, and an item can occupy at most one slot. Equipment slots additionally require `Wearable`; contents of bolted slots cannot be removed. Provided slots and their contents move inside their provider when it is unequipped.
 
-Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory, hand, and equipment slots. `create_slot` checks the owner's capability and enforces the `HandSlots` count.
+Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory, hand, and equipment slots. `create_slot` checks the owner's capability and enforces the `HandSlots` count. Slots provided by equipped items change owner to the wearer while equipped and return to the item when it is unequipped, carrying their contents with them.
 
 ## `BoltedSlot`
 
@@ -65,7 +65,7 @@ Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` di
 - **Data:** A `u8` slot count, allowing 0 through 255 hand slots.
 - **Writers:** Entity setup and gameplay effects that change hand capacity.
 - **Readers:** Hand-slot setup and item-transfer systems.
-- **Invariant:** The owner has exactly `slot_count` `SlotKind::Hand` slot entities.
+- **Invariant:** The owner has exactly `slot_count` `SlotKind::Hand` slot entities, including slots provided by equipped items.
 
 ## `EquipmentSlots`
 
@@ -82,3 +82,11 @@ Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` di
 - **Writers:** Entity setup or gameplay effects that change whether the item can be worn.
 - **Readers:** Equipment transfer systems.
 - **Invariant:** An equipment slot may contain only an entity with both `Carryable` and `Wearable`.
+
+## `SlotExpansion`
+
+- **Purpose:** Declares the slot kinds an equipped item adds to its wearer.
+- **Data:** A list of `SlotKind` values, one for each provided slot.
+- **Writers:** Authored item setup defines the list.
+- **Readers:** Equipment transfer operations create, activate, and deactivate the provided slots.
+- **Invariant:** Provided slots are active on the wearer while equipped and nested inside the item while unequipped. Their contents remain in place across both states.

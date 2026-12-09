@@ -1,5 +1,7 @@
+use std::collections::HashSet;
+
 use glam::Vec2;
-use shipyard::{EntityId, Get, IntoIter, View, ViewMut, World};
+use shipyard::{EntitiesView, EntityId, Get, IntoIter, View, ViewMut, World};
 
 /// Marks the entity that receives the user's control input.
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,11 +30,14 @@ pub enum SlotKind {
 ///
 /// Create slots with [`create_slot`] and change their contents with
 /// [`put_item_in_slot`] or [`take_item_from_slot`].
+/// Slots granted by equipped items belong to the wearer only while equipped;
+/// their contents stay with the item when it is unequipped.
 #[derive(shipyard::Component, Debug, PartialEq, Eq)]
 pub struct Slot {
     owner: EntityId,
     kind: SlotKind,
     item: Option<EntityId>,
+    granted_by: Option<EntityId>,
 }
 
 /// Marks a slot whose contents cannot be removed.
@@ -54,6 +59,38 @@ impl Slot {
     pub const fn item(&self) -> Option<EntityId> {
         self.item
     }
+
+    /// Returns the item that provides this slot, if any.
+    pub const fn granted_by(&self) -> Option<EntityId> {
+        self.granted_by
+    }
+}
+
+fn collect_provided_slots(
+    slots: &ViewMut<Slot>,
+    provider: EntityId,
+    current_owner: EntityId,
+    visited: &mut HashSet<EntityId>,
+    result: &mut Vec<(EntityId, SlotKind)>,
+) {
+    if !visited.insert(provider) {
+        return;
+    }
+
+    let provided_slots = slots
+        .iter()
+        .with_id()
+        .filter(|(_, slot)| slot.granted_by == Some(provider) && slot.owner == current_owner)
+        .map(|(id, slot)| (id, slot.kind, slot.item))
+        .collect::<Vec<_>>();
+    for (slot_id, kind, item) in provided_slots {
+        result.push((slot_id, kind));
+        if kind == SlotKind::Equipment {
+            if let Some(item) = item {
+                collect_provided_slots(slots, item, current_owner, visited, result);
+            }
+        }
+    }
 }
 
 /// Marks an entity whose item can be picked up and stored in a slot.
@@ -63,6 +100,25 @@ pub struct Carryable;
 /// Marks a carryable item that can be placed in an equipment slot.
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wearable;
+
+/// Declares the slot kinds this item grants to its wearer while equipped.
+/// The generated slots and their contents return to the item on unequip.
+#[derive(shipyard::Component, Debug, Clone, PartialEq, Eq)]
+pub struct SlotExpansion {
+    slot_kinds: Vec<SlotKind>,
+}
+
+impl SlotExpansion {
+    /// Creates an expansion from the slot kinds it grants.
+    pub fn new(slot_kinds: Vec<SlotKind>) -> Self {
+        Self { slot_kinds }
+    }
+
+    /// Returns the kinds of slots this item grants.
+    pub fn slot_kinds(&self) -> &[SlotKind] {
+        &self.slot_kinds
+    }
+}
 
 /// Reports why a slot operation could not be completed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,6 +139,8 @@ pub enum SlotError {
     SlotOccupied,
     /// The item is already stored in another slot.
     ItemAlreadySlotted,
+    /// The item-provided slot ownership or hand count is inconsistent.
+    SlotExpansionStateInvalid,
     /// The slot is empty.
     SlotEmpty,
     /// The slot is bolted and its contents cannot be removed.
@@ -143,55 +201,236 @@ pub fn create_slot(
         owner,
         kind,
         item: None,
+        granted_by: None,
     }))
 }
 
 /// Places a carryable item into an empty slot, enforcing equipment eligibility.
+/// Equipping an item activates or creates its provided slots for the wearer.
 pub fn put_item_in_slot(
-    world: &World,
+    world: &mut World,
     slot_entity: EntityId,
     item_entity: EntityId,
 ) -> Result<(), SlotError> {
-    let (slots, carryable, wearable) = world
-        .borrow::<(
-            Option<ViewMut<Slot>>,
-            Option<View<Carryable>>,
-            Option<View<Wearable>>,
-        )>()
-        .map_err(|_| SlotError::StorageBorrowConflict)?;
-    let Some(mut slots) = slots else {
-        return Err(SlotError::SlotNotFound);
-    };
+    let (
+        owner,
+        kind,
+        existing_direct_slots,
+        existing_slots,
+        new_slot_kinds,
+        hand_grant_count,
+        total_hand_slots,
+        has_hand_slots,
+        provider_hand_slots,
+        has_provider_hand_slots,
+    ) = {
+        let (entities, slots, carryable, wearable, expansions, hands) = world
+            .borrow::<(
+                EntitiesView,
+                Option<ViewMut<Slot>>,
+                Option<View<Carryable>>,
+                Option<View<Wearable>>,
+                Option<View<SlotExpansion>>,
+                Option<View<HandSlots>>,
+            )>()
+            .map_err(|_| SlotError::StorageBorrowConflict)?;
+        let Some(slots) = slots else {
+            return Err(SlotError::SlotNotFound);
+        };
 
-    if carryable
-        .as_ref()
-        .and_then(|view| view.get(item_entity).ok())
-        .is_none()
-    {
-        return Err(SlotError::ItemNotCarryable);
-    }
-
-    let (kind, occupied) = {
-        let slot = (&slots)
-            .get(slot_entity)
-            .map_err(|_| SlotError::SlotNotFound)?;
-        (slot.kind, slot.item.is_some())
-    };
-    if occupied {
-        return Err(SlotError::SlotOccupied);
-    }
-    if kind == SlotKind::Equipment
-        && wearable
+        if carryable
             .as_ref()
             .and_then(|view| view.get(item_entity).ok())
             .is_none()
-    {
-        return Err(SlotError::ItemNotWearable);
-    }
-    if slots.iter().any(|slot| slot.item == Some(item_entity)) {
-        return Err(SlotError::ItemAlreadySlotted);
+        {
+            return Err(SlotError::ItemNotCarryable);
+        }
+
+        let (kind, owner, occupied) = {
+            let slot = (&slots)
+                .get(slot_entity)
+                .map_err(|_| SlotError::SlotNotFound)?;
+            (slot.kind, slot.owner, slot.item.is_some())
+        };
+        if !entities.is_alive(owner) {
+            return Err(SlotError::SlotExpansionStateInvalid);
+        }
+        if occupied {
+            return Err(SlotError::SlotOccupied);
+        }
+        if kind == SlotKind::Equipment
+            && wearable
+                .as_ref()
+                .and_then(|view| view.get(item_entity).ok())
+                .is_none()
+        {
+            return Err(SlotError::ItemNotWearable);
+        }
+        if slots.iter().any(|slot| slot.item == Some(item_entity)) {
+            return Err(SlotError::ItemAlreadySlotted);
+        }
+
+        let existing_direct_slots = if kind == SlotKind::Equipment {
+            slots
+                .iter()
+                .with_id()
+                .filter(|(_, slot)| slot.granted_by == Some(item_entity))
+                .map(|(id, slot)| (id, slot.owner, slot.kind))
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        if existing_direct_slots
+            .iter()
+            .any(|(_, existing_owner, _)| *existing_owner != item_entity)
+        {
+            return Err(SlotError::SlotExpansionStateInvalid);
+        }
+        let existing_slots = if existing_direct_slots.is_empty() {
+            Vec::new()
+        } else {
+            let mut provided_slots = Vec::new();
+            collect_provided_slots(
+                &slots,
+                item_entity,
+                item_entity,
+                &mut HashSet::new(),
+                &mut provided_slots,
+            );
+            provided_slots
+        };
+
+        let new_slot_kinds = if kind == SlotKind::Equipment && existing_direct_slots.is_empty() {
+            expansions
+                .as_ref()
+                .and_then(|view| view.get(item_entity).ok())
+                .map(|expansion| expansion.slot_kinds().to_vec())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let hand_grant_count = if existing_direct_slots.is_empty() {
+            new_slot_kinds
+                .iter()
+                .filter(|kind| **kind == SlotKind::Hand)
+                .count()
+        } else {
+            existing_slots
+                .iter()
+                .filter(|(_, kind)| *kind == SlotKind::Hand)
+                .count()
+        };
+        let active_hand_slots = slots
+            .iter()
+            .filter(|slot| slot.owner == owner && slot.kind == SlotKind::Hand)
+            .count();
+        let total_hand_slots = active_hand_slots + hand_grant_count;
+        if total_hand_slots > usize::from(u8::MAX) {
+            return Err(SlotError::HandSlotCapacityReached);
+        }
+        let has_hand_slots = hands
+            .as_ref()
+            .and_then(|view| view.get(owner).ok())
+            .is_some();
+        let provider_hand_slots = slots
+            .iter()
+            .filter(|slot| slot.owner == item_entity && slot.kind == SlotKind::Hand)
+            .count();
+        let moved_provider_hand_slots = if existing_direct_slots.is_empty() {
+            0
+        } else {
+            hand_grant_count
+        };
+        if provider_hand_slots < moved_provider_hand_slots {
+            return Err(SlotError::SlotExpansionStateInvalid);
+        }
+        let provider_hand_slots = provider_hand_slots - moved_provider_hand_slots;
+        let has_provider_hand_slots = hands
+            .as_ref()
+            .and_then(|view| view.get(item_entity).ok())
+            .is_some();
+
+        (
+            owner,
+            kind,
+            existing_direct_slots,
+            existing_slots,
+            new_slot_kinds,
+            hand_grant_count,
+            total_hand_slots,
+            has_hand_slots,
+            provider_hand_slots,
+            has_provider_hand_slots,
+        )
+    };
+
+    if kind == SlotKind::Equipment {
+        if existing_direct_slots.is_empty() {
+            for kind in new_slot_kinds {
+                world.add_entity(Slot {
+                    owner,
+                    kind,
+                    item: None,
+                    granted_by: Some(item_entity),
+                });
+            }
+        } else {
+            let mut slots = world
+                .borrow::<ViewMut<Slot>>()
+                .map_err(|_| SlotError::StorageBorrowConflict)?;
+            for (slot_entity, _) in existing_slots {
+                let mut slot = (&mut slots)
+                    .get(slot_entity)
+                    .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+                slot.owner = owner;
+            }
+        }
+        if hand_grant_count > 0 {
+            if has_provider_hand_slots {
+                let mut hands = world
+                    .borrow::<ViewMut<HandSlots>>()
+                    .map_err(|_| SlotError::StorageBorrowConflict)?;
+                let mut hands = (&mut hands)
+                    .get(item_entity)
+                    .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+                hands.slot_count = u8::try_from(provider_hand_slots)
+                    .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+            } else if provider_hand_slots > 0 {
+                world.add_component(
+                    item_entity,
+                    HandSlots {
+                        slot_count: u8::try_from(provider_hand_slots)
+                            .map_err(|_| SlotError::SlotExpansionStateInvalid)?,
+                    },
+                );
+            }
+        }
     }
 
+    if hand_grant_count > 0 {
+        if has_hand_slots {
+            let mut hands = world
+                .borrow::<ViewMut<HandSlots>>()
+                .map_err(|_| SlotError::StorageBorrowConflict)?;
+            let mut hands = (&mut hands)
+                .get(owner)
+                .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+            hands.slot_count =
+                u8::try_from(total_hand_slots).map_err(|_| SlotError::HandSlotCapacityReached)?;
+        } else {
+            world.add_component(
+                owner,
+                HandSlots {
+                    slot_count: u8::try_from(total_hand_slots)
+                        .map_err(|_| SlotError::HandSlotCapacityReached)?,
+                },
+            );
+        }
+    }
+
+    let mut slots = world
+        .borrow::<ViewMut<Slot>>()
+        .map_err(|_| SlotError::StorageBorrowConflict)?;
     let mut slot = (&mut slots)
         .get(slot_entity)
         .map_err(|_| SlotError::SlotNotFound)?;
@@ -200,15 +439,33 @@ pub fn put_item_in_slot(
 }
 
 /// Removes and returns the item in a slot.
-pub fn take_item_from_slot(world: &World, slot_entity: EntityId) -> Result<EntityId, SlotError> {
-    let (slots, bolted_slots) = world
-        .borrow::<(Option<ViewMut<Slot>>, Option<View<BoltedSlot>>)>()
+///
+/// Slots provided by equipped items move back inside their provider and retain
+/// their contents when the provider is removed.
+pub fn take_item_from_slot(
+    world: &mut World,
+    slot_entity: EntityId,
+) -> Result<EntityId, SlotError> {
+    let (entities, slots, bolted_slots, hands) = world
+        .borrow::<(
+            EntitiesView,
+            Option<ViewMut<Slot>>,
+            Option<View<BoltedSlot>>,
+            Option<ViewMut<HandSlots>>,
+        )>()
         .map_err(|_| SlotError::StorageBorrowConflict)?;
     let Some(mut slots) = slots else {
         return Err(SlotError::SlotNotFound);
     };
-    if (&slots).get(slot_entity).is_err() {
-        return Err(SlotError::SlotNotFound);
+    let (kind, owner, item) = {
+        let slot = (&slots)
+            .get(slot_entity)
+            .map_err(|_| SlotError::SlotNotFound)?;
+        (slot.kind, slot.owner, slot.item)
+    };
+    let item = item.ok_or(SlotError::SlotEmpty)?;
+    if !entities.is_alive(owner) || !entities.is_alive(item) {
+        return Err(SlotError::SlotExpansionStateInvalid);
     }
     if bolted_slots
         .as_ref()
@@ -217,13 +474,102 @@ pub fn take_item_from_slot(world: &World, slot_entity: EntityId) -> Result<Entit
     {
         return Err(SlotError::SlotBolted);
     }
+    let provided_slots = if kind == SlotKind::Equipment {
+        let mut provided_slots = Vec::new();
+        collect_provided_slots(
+            &slots,
+            item,
+            owner,
+            &mut HashSet::new(),
+            &mut provided_slots,
+        );
+        provided_slots
+    } else {
+        Vec::new()
+    };
+    let released_hand_slots = provided_slots
+        .iter()
+        .filter(|(_, kind)| *kind == SlotKind::Hand)
+        .count();
+    let (owner_hand_slots, provider_hand_slots, has_provider_hand_slots) =
+        if released_hand_slots > 0 {
+            let Some(hand_slots) = hands.as_ref().and_then(|view| view.get(owner).ok()) else {
+                return Err(SlotError::SlotExpansionStateInvalid);
+            };
+            if usize::from(hand_slots.slot_count) < released_hand_slots {
+                return Err(SlotError::SlotExpansionStateInvalid);
+            }
+            let provider_hand_slots = slots
+                .iter()
+                .filter(|slot| slot.owner == item && slot.kind == SlotKind::Hand)
+                .count();
+            let total_provider_hand_slots = provider_hand_slots + released_hand_slots;
+            if total_provider_hand_slots > usize::from(u8::MAX) {
+                return Err(SlotError::HandSlotCapacityReached);
+            }
+            (
+                Some(usize::from(hand_slots.slot_count) - released_hand_slots),
+                Some(total_provider_hand_slots),
+                hands
+                    .as_ref()
+                    .and_then(|view| view.get(item).ok())
+                    .is_some(),
+            )
+        } else {
+            (None, None, false)
+        };
+
+    for (provided_slot_entity, _) in provided_slots {
+        let mut provided_slot = (&mut slots)
+            .get(provided_slot_entity)
+            .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+        provided_slot.owner = item;
+    }
     let mut slot = (&mut slots)
         .get(slot_entity)
         .map_err(|_| SlotError::SlotNotFound)?;
-    slot.item.take().ok_or(SlotError::SlotEmpty)
+    slot.item = None;
+    drop((entities, slots, bolted_slots, hands));
+
+    if let (Some(owner_hand_slots), Some(provider_hand_slots)) =
+        (owner_hand_slots, provider_hand_slots)
+    {
+        if let Some(mut hands) = world
+            .borrow::<Option<ViewMut<HandSlots>>>()
+            .map_err(|_| SlotError::StorageBorrowConflict)?
+        {
+            {
+                let mut owner_hands = (&mut hands)
+                    .get(owner)
+                    .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+                owner_hands.slot_count = u8::try_from(owner_hand_slots)
+                    .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+            }
+            if has_provider_hand_slots {
+                let mut provider_hands = (&mut hands)
+                    .get(item)
+                    .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+                provider_hands.slot_count = u8::try_from(provider_hand_slots)
+                    .map_err(|_| SlotError::SlotExpansionStateInvalid)?;
+            } else {
+                drop(hands);
+                world.add_component(
+                    item,
+                    HandSlots {
+                        slot_count: u8::try_from(provider_hand_slots)
+                            .map_err(|_| SlotError::SlotExpansionStateInvalid)?,
+                    },
+                );
+            }
+        } else {
+            return Err(SlotError::SlotExpansionStateInvalid);
+        }
+    }
+
+    Ok(item)
 }
 
-/// Stores the number of hand slots available to an entity, from 0 to 255.
+/// Stores the number of hand slots owned by an entity, from 0 to 255.
 #[derive(shipyard::Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HandSlots {
     /// Number of hand slots owned by this entity.

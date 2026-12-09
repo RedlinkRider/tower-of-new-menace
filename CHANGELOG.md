@@ -18,3 +18,4 @@
 - Add equipment slots for wear-capable entities and a `Wearable` item marker.
 - Enforce slot ownership, hand capacity, carryability, and wearable eligibility in slot operations.
 - Prevent removal of contents from bolted slots, including equipment slots.
+- Let equipped items grant typed slots to their wearer and retain their contents when unequipped.
