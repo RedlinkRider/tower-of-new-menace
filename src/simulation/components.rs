@@ -45,7 +45,7 @@ pub struct Wearable;
 
 /// Stores the number of hand slots available to an entity, from 0 to 255.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Hand {
+pub struct HandSlots {
     /// Number of hand slots owned by this entity.
     pub slot_count: u8,
 }
