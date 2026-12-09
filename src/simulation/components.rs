@@ -9,6 +9,10 @@ pub struct PlayerControlled;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Inventory;
 
+/// Marks an entity that can own equipment slots for worn items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EquipmentSlots;
+
 /// Identifies the purpose of a slot entity.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SlotKind {
@@ -16,6 +20,8 @@ pub enum SlotKind {
     Inventory,
     /// A slot used to hold an item in a hand.
     Hand,
+    /// A slot used to wear or equip an item.
+    Equipment,
 }
 
 /// Stores the owner, purpose, and optional item for one slot entity.
@@ -32,6 +38,10 @@ pub struct Slot {
 /// Marks an entity whose item can be picked up and stored in a slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Carryable;
+
+/// Marks a carryable item that can be placed in an equipment slot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Wearable;
 
 /// Stores the number of hand slots available to an entity, from 0 to 255.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

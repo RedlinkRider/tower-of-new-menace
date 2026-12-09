@@ -11,3 +11,4 @@
 - Define the player as a Shipyard entity with documented control, position, and movement-speed components.
 - Add inventory and hand slot entities, with carryable items as the slot eligibility marker.
 - Bound hand-slot capacity to a `u8` count.
+- Add equipment slots for wear-capable entities and a `Wearable` item marker.

@@ -41,7 +41,7 @@ This catalog summarizes component concepts. Rust component types and their API d
 - **Readers:** Inventory, hand, and equipment systems.
 - **Invariant:** An occupied slot refers to an entity with `Carryable`.
 
-Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory and hand slots; other kinds can be added as needed.
+Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` distinguishes inventory, hand, and equipment slots.
 
 ## `Carryable`
 
@@ -58,3 +58,19 @@ Each slot is a separate Shipyard entity with one `Slot` component. `SlotKind` di
 - **Writers:** Entity setup and gameplay effects that change hand capacity.
 - **Readers:** Hand-slot setup and item-transfer systems.
 - **Invariant:** The owner has exactly `slot_count` `SlotKind::Hand` slot entities.
+
+## `EquipmentSlots`
+
+- **Purpose:** Marks an entity that can own slots for worn or equipped items.
+- **Data:** None; individual slots are separate entities.
+- **Writers:** Entity setup adds the component; equipment setup creates owned equipment slots.
+- **Readers:** Equipment and item-transfer systems.
+- **Invariant:** Only owners with this component may own `SlotKind::Equipment` slots.
+
+## `Wearable`
+
+- **Purpose:** Marks a carryable item that can be worn or equipped.
+- **Data:** None.
+- **Writers:** Entity setup or gameplay effects that change whether the item can be worn.
+- **Readers:** Equipment transfer systems.
+- **Invariant:** An equipment slot may contain only an entity with both `Carryable` and `Wearable`.
